@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEAD ZONE :: AWS Service Health Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  /* ===================== RESET + BASE ===================== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0a0008;
+    --blood:     #8B0000;
+    --blood-lt:  #CC0000;
+    --bone:      #E8E8D0;
+    --rust:      #CC5500;
+    --sick:      #3A5A00;
+    --purple:    #2D0057;
+    --purple-lt: #5a0099;
+    --font:      'Press Start 2P', monospace;
+  }
+
+  html, body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--bone);
+    font-family: var(--font);
+    font-size: 10px;
+    line-height: 1.6;
+    overflow-x: hidden;
+    image-rendering: pixelated;
+  }
+
+  /* ===================== CRT SCANLINE OVERLAY ===================== */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.18) 2px,
+      rgba(0,0,0,0.18) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ===================== LAYOUT ===================== */
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 16px;
+  }
+
+  /* ===================== HEADER / LOGO ===================== */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    border: 1px solid var(--blood);
+    padding: 16px;
+    margin-bottom: 24px;
+    background: var(--purple);
+    box-shadow: 0 0 24px var(--blood), inset 0 0 12px rgba(139,0,0,0.3);
+    position: relative;
+  }
+
+  /* Iron Maiden-style notched border corners */
+  header::before, header::after {
+    content: '☠';
+    position: absolute;
+    top: 4px;
+    font-size: 10px;
+    color: var(--blood-lt);
+  }
+  header::before { left: 4px; }
+  header::after  { right: 4px; }
+
+  .logo-skull { flex-shrink: 0; }
+
+  .title-block { flex: 1; }
+
+  .band-name {
+    font-size: 8px;
+    color: var(--rust);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  h1.dead-zone {
+    font-size: clamp(14px, 4vw, 28px);
+    color: var(--blood-lt);
+    text-shadow:
+      2px 2px 0 var(--blood),
+      4px 4px 0 #330000,
+      0 0 20px var(--blood-lt);
+    letter-spacing: 3px;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 7px;
+    color: var(--bone);
+    opacity: 0.7;
+    letter-spacing: 2px;
+  }
+
+  /* ===================== PIXEL SKULL SVG ===================== */
+  .logo-skull svg {
+    width: 64px;
+    height: 64px;
+    image-rendering: pixelated;
+  }
+
+  /* ===================== STATUS BAR ===================== */
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid var(--sick);
+    padding: 8px 12px;
+    margin-bottom: 24px;
+    font-size: 7px;
+    background: rgba(58,90,0,0.15);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .status-bar .last-update { color: var(--sick); }
+  .status-bar .feed-status { color: var(--bone); }
+
+  /* ===================== MUSIC BUTTON ===================== */
+  .music-btn {
+    background: var(--blood);
+    color: var(--bone);
+    border: 1px solid var(--blood-lt);
+    font-family: var(--font);
+    font-size: 7px;
+    padding: 8px 10px;
+    cursor: pointer;
+    image-rendering: pixelated;
+    box-shadow: 2px 2px 0 #330000;
+    transition: none;
+    white-space: nowrap;
+  }
+  .music-btn:hover {
+    background: var(--blood-lt);
+    box-shadow: 3px 3px 0 #330000;
+    transform: translate(-1px, -1px);
+  }
+  .music-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+  .music-btn.playing {
+    background: var(--rust);
+    border-color: var(--bone);
+    animation: pulse-btn 1s step-end infinite;
+  }
+  @keyframes pulse-btn {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.75; }
+  }
+
+  /* ===================== ALL CLEAR BANNER ===================== */
+  .all-clear {
+    display: none;
+    text-align: center;
+    padding: 40px 16px;
+    border: 2px solid var(--sick);
+    background: rgba(58,90,0,0.1);
+    margin-bottom: 24px;
+  }
+  .all-clear svg { display: block; margin: 0 auto 16px; }
+  .all-clear .all-clear-text {
+    font-size: clamp(10px, 2.5vw, 16px);
+    color: var(--sick);
+    text-shadow: 0 0 10px var(--sick);
+    letter-spacing: 3px;
+    animation: flicker 3s step-end infinite;
+  }
+  .all-clear .sub {
+    font-size: 7px;
+    color: var(--bone);
+    opacity: 0.6;
+    margin-top: 12px;
+    letter-spacing: 2px;
+  }
+
+  @keyframes flicker {
+    0%, 95%, 100% { opacity: 1; }
+    96% { opacity: 0.3; }
+    97% { opacity: 1; }
+    98% { opacity: 0.5; }
+    99% { opacity: 1; }
+  }
+
+  /* ===================== TABLE ===================== */
+  .table-wrap { overflow-x: auto; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7px;
+    table-layout: fixed;
+  }
+
+  thead tr {
+    background: var(--blood);
+    color: var(--bone);
+  }
+
+  thead th {
+    padding: 8px 10px;
+    text-align: left;
+    border: 1px solid var(--blood-lt);
+    letter-spacing: 1px;
+    font-size: 7px;
+  }
+
+  tbody tr {
+    border: 1px solid rgba(139,0,0,0.3);
+    transition: background 0.1s step-end;
+  }
+  tbody tr:nth-child(odd)  { background: rgba(45,0,87,0.2); }
+  tbody tr:nth-child(even) { background: rgba(10,0,8,0.5); }
+  tbody tr:hover { background: rgba(139,0,0,0.2); }
+
+  td {
+    padding: 8px 10px;
+    border: 1px solid rgba(139,0,0,0.2);
+    vertical-align: middle;
+    word-break: break-word;
+  }
+
+  /* ===================== STATUS BADGES ===================== */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid currentColor;
+    font-size: 6px;
+    white-space: nowrap;
+  }
+
+  .badge-alive {
+    color: #55ff55;
+    border-color: #55ff55;
+    background: rgba(85,255,85,0.08);
+  }
+  .badge-wounded {
+    color: var(--rust);
+    border-color: var(--rust);
+    background: rgba(204,85,0,0.1);
+  }
+  .badge-dead {
+    color: var(--blood-lt);
+    border-color: var(--blood-lt);
+    background: rgba(204,0,0,0.12);
+  }
+
+  /* ===================== PIXEL FLAME ANIMATION ===================== */
+  .flame-row {
+    position: relative;
+  }
+  .flame-row td:first-child::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: repeating-linear-gradient(
+      180deg,
+      var(--blood-lt) 0px,
+      var(--rust) 4px,
+      transparent 8px
+    );
+    animation: flame-scroll 0.4s steps(2) infinite;
+  }
+  @keyframes flame-scroll {
+    0%   { background-position: 0 0; }
+    50%  { background-position: 0 4px; }
+    100% { background-position: 0 8px; }
+  }
+
+  .outage-row {
+    animation: row-pulse 1.5s step-end infinite;
+  }
+  @keyframes row-pulse {
+    0%, 100% { background: rgba(139,0,0,0.25); }
+    50%       { background: rgba(204,0,0,0.12); }
+  }
+
+  /* ===================== INLINE PIXEL DECORATIONS ===================== */
+  /* Tombstones row */
+  .tombstone-row {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    padding: 12px 0;
+    margin-bottom: 16px;
+  }
+  .tombstone-row svg {
+    width: 24px;
+    height: 32px;
+    image-rendering: pixelated;
+  }
+
+  /* Bat row */
+  .bat-row {
+    display: flex;
+    gap: 32px;
+    justify-content: center;
+    padding: 8px 0;
+    margin-bottom: 16px;
+  }
+  .bat-row svg {
+    width: 20px;
+    height: 12px;
+    image-rendering: pixelated;
+    animation: bat-flap 0.5s steps(2) infinite;
+  }
+  @keyframes bat-flap {
+    0%   { transform: scaleY(1); }
+    50%  { transform: scaleY(0.5); }
+    100% { transform: scaleY(1); }
+  }
+  .bat-row svg:nth-child(2) { animation-delay: 0.25s; }
+  .bat-row svg:nth-child(3) { animation-delay: 0.1s; }
+  .bat-row svg:nth-child(4) { animation-delay: 0.35s; }
+
+  /* ===================== FOOTER ===================== */
+  footer {
+    margin-top: 32px;
+    border-top: 1px solid var(--blood);
+    padding-top: 12px;
+    font-size: 6px;
+    color: var(--bone);
+    opacity: 0.4;
+    text-align: center;
+    letter-spacing: 1px;
+    line-height: 2;
+  }
+
+  /* ===================== LOADING STATE ===================== */
+  .loading {
+    text-align: center;
+    padding: 40px;
+    font-size: 8px;
+    color: var(--rust);
+    animation: flicker 1s step-end infinite;
+  }
+
+  /* ===================== FLAME ICON ===================== */
+  .flame-icon {
+    display: inline-block;
+    animation: flame-icon-flicker 0.4s steps(3) infinite;
+    color: var(--blood-lt);
+  }
+  @keyframes flame-icon-flicker {
+    0%   { color: var(--blood-lt); }
+    33%  { color: var(--rust); }
+    66%  { color: #ff6600; }
+    100% { color: var(--blood-lt); }
+  }
+
+  /* ===================== TABLE HEADER SECTION ===================== */
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    border-left: 3px solid var(--blood-lt);
+    padding-left: 10px;
+  }
+  .section-header h2 {
+    font-size: 9px;
+    color: var(--bone);
+    letter-spacing: 2px;
+  }
+
+  /* ===================== LEGEND ===================== */
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 6px;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border: 1px solid rgba(139,0,0,0.3);
+    background: rgba(45,0,87,0.1);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ============= HEADER ============= -->
+  <header>
+    <div class="logo-skull">
+      <!-- Eddie-style pixel art skull in SVG -->
+      <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <!-- skull dome -->
+        <rect x="3" y="1" width="10" height="1" fill="#E8E8D0"/>
+        <rect x="2" y="2" width="12" height="1" fill="#E8E8D0"/>
+        <rect x="1" y="3" width="14" height="1" fill="#E8E8D0"/>
+        <rect x="1" y="4" width="14" height="4" fill="#E8E8D0"/>
+        <!-- eye sockets -->
+        <rect x="2" y="5" width="4" height="3" fill="#0a0008"/>
+        <rect x="10" y="5" width="4" height="3" fill="#0a0008"/>
+        <!-- eye glow -->
+        <rect x="3" y="6" width="2" height="1" fill="#CC0000"/>
+        <rect x="11" y="6" width="2" height="1" fill="#CC0000"/>
+        <!-- nose cavity -->
+        <rect x="7" y="7" width="2" height="2" fill="#0a0008"/>
+        <!-- cheekbone / jaw -->
+        <rect x="1" y="8" width="14" height="2" fill="#E8E8D0"/>
+        <rect x="2" y="10" width="12" height="1" fill="#C8C8B0"/>
+        <!-- teeth row -->
+        <rect x="3" y="11" width="2" height="2" fill="#E8E8D0"/>
+        <rect x="6" y="11" width="2" height="2" fill="#E8E8D0"/>
+        <rect x="9" y="11" width="2" height="2" fill="#E8E8D0"/>
+        <rect x="12" y="11" width="1" height="2" fill="#E8E8D0"/>
+        <!-- gaps between teeth -->
+        <rect x="5" y="11" width="1" height="2" fill="#0a0008"/>
+        <rect x="8" y="11" width="1" height="2" fill="#0a0008"/>
+        <rect x="11" y="11" width="1" height="2" fill="#0a0008"/>
+        <!-- chin -->
+        <rect x="3" y="13" width="10" height="1" fill="#C8C8B0"/>
+        <!-- cracks on skull -->
+        <rect x="6"  y="2" width="1" height="1" fill="#8B0000"/>
+        <rect x="6"  y="3" width="1" height="1" fill="#8B0000"/>
+        <rect x="7"  y="4" width="1" height="1" fill="#8B0000"/>
+        <rect x="10" y="3" width="1" height="1" fill="#8B0000"/>
+      </svg>
+    </div>
+
+    <div class="title-block">
+      <div class="band-name">☠ IRON CLOUD PRODUCTIONS ☠</div>
+      <h1 class="dead-zone">DEAD ZONE</h1>
+      <div class="subtitle">AWS SERVICE HEALTH MONITOR :: KIROWEEN 2026</div>
+    </div>
+  </header>
+
+  <!-- ============= BATS ============= -->
+  <div class="bat-row" aria-hidden="true">
+    <!-- pixel bat SVG -->
+    <svg viewBox="0 0 10 6" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="2" width="2" height="2" fill="#8B0000"/>
+      <rect x="2" y="1" width="2" height="2" fill="#8B0000"/>
+      <rect x="6" y="1" width="2" height="2" fill="#8B0000"/>
+      <rect x="0" y="0" width="2" height="2" fill="#8B0000"/>
+      <rect x="8" y="0" width="2" height="2" fill="#8B0000"/>
+    </svg>
+    <svg viewBox="0 0 10 6" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="2" width="2" height="2" fill="#CC0000"/>
+      <rect x="2" y="1" width="2" height="2" fill="#CC0000"/>
+      <rect x="6" y="1" width="2" height="2" fill="#CC0000"/>
+      <rect x="0" y="0" width="2" height="2" fill="#CC0000"/>
+      <rect x="8" y="0" width="2" height="2" fill="#CC0000"/>
+    </svg>
+    <svg viewBox="0 0 10 6" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="2" width="2" height="2" fill="#8B0000"/>
+      <rect x="2" y="1" width="2" height="2" fill="#8B0000"/>
+      <rect x="6" y="1" width="2" height="2" fill="#8B0000"/>
+      <rect x="0" y="0" width="2" height="2" fill="#8B0000"/>
+      <rect x="8" y="0" width="2" height="2" fill="#8B0000"/>
+    </svg>
+    <svg viewBox="0 0 10 6" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="2" width="2" height="2" fill="#CC0000"/>
+      <rect x="2" y="1" width="2" height="2" fill="#CC0000"/>
+      <rect x="6" y="1" width="2" height="2" fill="#CC0000"/>
+      <rect x="0" y="0" width="2" height="2" fill="#CC0000"/>
+      <rect x="8" y="0" width="2" height="2" fill="#CC0000"/>
+    </svg>
+  </div>
+
+  <!-- ============= STATUS BAR ============= -->
+  <div class="status-bar">
+    <span class="last-update" id="last-update">▶ LOADING THE DEAD ZONE...</span>
+    <span class="feed-status" id="feed-status"></span>
+    <button class="music-btn" id="music-btn" onclick="toggleMusic()">🎸 PLAY THE DIRGE</button>
+  </div>
+
+  <!-- ============= ALL-CLEAR BANNER ============= -->
+  <div class="all-clear" id="all-clear">
+    <!-- Pixel tombstone SVG -->
+    <svg viewBox="0 0 16 24" width="64" height="96" aria-hidden="true">
+      <rect x="4"  y="0"  width="8"  height="1"  fill="#E8E8D0"/>
+      <rect x="2"  y="1"  width="12" height="1"  fill="#E8E8D0"/>
+      <rect x="1"  y="2"  width="14" height="10" fill="#C8C8B0"/>
+      <rect x="2"  y="12" width="12" height="1"  fill="#C8C8B0"/>
+      <rect x="4"  y="13" width="8"  height="8"  fill="#C8C8B0"/>
+      <rect x="3"  y="21" width="10" height="1"  fill="#C8C8B0"/>
+      <rect x="2"  y="22" width="12" height="2"  fill="#8B6B4A"/>
+      <!-- R.I.P text pixels -->
+      <rect x="4"  y="4"  width="1" height="4"  fill="#8B0000"/>
+      <rect x="5"  y="4"  width="2" height="1"  fill="#8B0000"/>
+      <rect x="5"  y="6"  width="2" height="1"  fill="#8B0000"/>
+      <rect x="7"  y="4"  width="1" height="6"  fill="#8B0000"/>
+      <rect x="9"  y="4"  width="1" height="6"  fill="#8B0000"/>
+      <rect x="11" y="4"  width="1" height="6"  fill="#8B0000"/>
+    </svg>
+    <div class="all-clear-text">THE DEAD REST TONIGHT</div>
+    <div class="sub">NO AWS SERVICE INCIDENTS DETECTED :: ALL SYSTEMS OPERATIONAL</div>
+  </div>
+
+  <!-- ============= TOMBSTONE DECORATIONS ============= -->
+  <div class="tombstone-row" id="tombstone-deco" aria-hidden="true" style="display:none">
+    <svg viewBox="0 0 16 24" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4"  y="0"  width="8"  height="1"  fill="#5a4a3a"/>
+      <rect x="2"  y="1"  width="12" height="1"  fill="#5a4a3a"/>
+      <rect x="1"  y="2"  width="14" height="10" fill="#4a3a2a"/>
+      <rect x="4"  y="13" width="8"  height="8"  fill="#4a3a2a"/>
+      <rect x="3"  y="21" width="10" height="1"  fill="#3a2a1a"/>
+      <rect x="2"  y="22" width="12" height="2"  fill="#6B4A2A"/>
+    </svg>
+    <svg viewBox="0 0 16 24" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4"  y="0"  width="8"  height="1"  fill="#5a4a3a"/>
+      <rect x="2"  y="1"  width="12" height="1"  fill="#5a4a3a"/>
+      <rect x="1"  y="2"  width="14" height="10" fill="#4a3a2a"/>
+      <rect x="4"  y="13" width="8"  height="8"  fill="#4a3a2a"/>
+      <rect x="3"  y="21" width="10" height="1"  fill="#3a2a1a"/>
+      <rect x="2"  y="22" width="12" height="2"  fill="#6B4A2A"/>
+    </svg>
+    <svg viewBox="0 0 16 24" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4"  y="0"  width="8"  height="1"  fill="#5a4a3a"/>
+      <rect x="2"  y="1"  width="12" height="1"  fill="#5a4a3a"/>
+      <rect x="1"  y="2"  width="14" height="10" fill="#4a3a2a"/>
+      <rect x="4"  y="13" width="8"  height="8"  fill="#4a3a2a"/>
+      <rect x="3"  y="21" width="10" height="1"  fill="#3a2a1a"/>
+      <rect x="2"  y="22" width="12" height="2"  fill="#6B4A2A"/>
+    </svg>
+  </div>
+
+  <!-- ============= INCIDENT TABLE ============= -->
+  <div id="incident-section" style="display:none">
+    <div class="section-header">
+      <h2>⚠ FALLEN SERVICES</h2>
+    </div>
+    <div class="legend">
+      <span class="legend-item"><span class="badge badge-alive">💀 ALIVE</span> — operational</span>
+      <span class="legend-item"><span class="badge badge-wounded">💀 WOUNDED</span> — degraded</span>
+      <span class="legend-item"><span class="badge badge-dead">💀 DEAD</span> — outage</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:30%">SERVICE</th>
+            <th style="width:16%">STATUS</th>
+            <th style="width:40%">DETAILS</th>
+            <th style="width:14%">UPDATED</th>
+          </tr>
+        </thead>
+        <tbody id="incident-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============= LOADING ============= -->
+  <div class="loading" id="loading">▌ SUMMONING THE DEAD... ▐</div>
+
+  <!-- ============= FOOTER ============= -->
+  <footer>
+    ☠ DEAD ZONE :: IRON CLOUD PRODUCTIONS ☠<br>
+    KIROWEEN 2026 :: COSTUME CONTEST ENTRY<br>
+    DATA SOURCE: health.aws.amazon.com/health/status/rss<br>
+    BUILT WITH KIRO AI :: PRESS START 2P FONT :: WEB AUDIO API CHIPTUNE ENGINE
+  </footer>
+
+</div>
+
+<script>
+// ============================================================
+//  SECTION 1: RSS FEED FETCH + PARSE
+// ============================================================
+const RSS_URL = 'https://health.aws.amazon.com/health/status/rss';
+const PROXY   = 'https://api.allorigins.win/raw?url=';
+
+async function fetchHealthRSS() {
+  const url = PROXY + encodeURIComponent(RSS_URL);
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const text = await resp.text();
+  return parseRSS(text);
+}
+
+function parseRSS(xml) {
+  const parser = new DOMParser();
+  const doc    = parser.parseFromString(xml, 'text/xml');
+  const items  = Array.from(doc.querySelectorAll('item'));
+  return items.map(item => ({
+    title:   item.querySelector('title')?.textContent   || 'Unknown Service',
+    desc:    item.querySelector('description')?.textContent || '',
+    link:    item.querySelector('link')?.textContent    || '#',
+    pubDate: item.querySelector('pubDate')?.textContent || '',
+    guid:    item.querySelector('guid')?.textContent    || '',
+  }));
+}
+
+function classifyItem(item) {
+  const t = (item.title + ' ' + item.desc).toLowerCase();
+  if (/(outage|disruption|unavailable|down\b)/.test(t)) return 'dead';
+  if (/(degrad|impair|elevated|issue|slow|latency|performance)/.test(t)) return 'wounded';
+  return 'alive';
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleString('en-US', {
+      month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    });
+  } catch { return dateStr.slice(0, 16); }
+}
+
+function extractService(title) {
+  // Titles look like: "Amazon EC2 - us-east-1 - Degraded API..."
+  return title.split(' - ')[0].trim() || title.slice(0, 32);
+}
+
+// ============================================================
+//  SECTION 2: RENDER
+// ============================================================
+function renderIncidents(items) {
+  const loading  = document.getElementById('loading');
+  const allClear = document.getElementById('all-clear');
+  const section  = document.getElementById('incident-section');
+  const tbody    = document.getElementById('incident-tbody');
+  const updated  = document.getElementById('last-update');
+  const tombDeco = document.getElementById('tombstone-deco');
+
+  loading.style.display = 'none';
+  updated.textContent   = '▶ LAST SUMMONING: ' + new Date().toLocaleTimeString();
+
+  if (items.length === 0) {
+    allClear.style.display = 'block';
+    section.style.display  = 'none';
+    tombDeco.style.display = 'none';
+    document.getElementById('feed-status').textContent = '☠ ' + items.length + ' INCIDENTS';
+    return;
+  }
+
+  allClear.style.display = 'none';
+  section.style.display  = 'block';
+  tombDeco.style.display = 'flex';
+  document.getElementById('feed-status').textContent = '☠ ' + items.length + ' INCIDENTS DETECTED';
+
+  tbody.innerHTML = '';
+  items.forEach(item => {
+    const status   = classifyItem(item);
+    const service  = extractService(item.title);
+    const badgeMap = {
+      alive:   '<span class="badge badge-alive">💀 ALIVE</span>',
+      wounded: '<span class="badge badge-wounded">💀 WOUNDED</span>',
+      dead:    '<span class="badge badge-dead">💀 DEAD</span>',
+    };
+    const flameIcon = status === 'dead'    ? '<span class="flame-icon">🔥</span> ' :
+                      status === 'wounded' ? '<span class="flame-icon">🔥</span> ' : '';
+    const rowClass  = status === 'dead'    ? 'flame-row outage-row' :
+                      status === 'wounded' ? 'flame-row' : '';
+
+    const tr = document.createElement('tr');
+    tr.className = rowClass;
+    tr.innerHTML = `
+      <td><a href="${escHtml(item.link)}" style="color:var(--bone);text-decoration:none;word-break:break-word;"
+             target="_blank" rel="noopener">${flameIcon}${escHtml(service)}</a></td>
+      <td>${badgeMap[status]}</td>
+      <td style="font-size:6px;opacity:0.8;">${escHtml(item.desc.slice(0,120))}${item.desc.length > 120 ? '…' : ''}</td>
+      <td style="font-size:6px;">${escHtml(formatDate(item.pubDate))}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#39;');
+}
+
+async function loadFeed() {
+  const feedStatus = document.getElementById('feed-status');
+  try {
+    feedStatus.textContent = '⚡ FETCHING...';
+    const items = await fetchHealthRSS();
+    renderIncidents(items);
+  } catch (err) {
+    document.getElementById('loading').style.display = 'none';
+    feedStatus.textContent = '⚠ FEED ERROR: ' + err.message;
+    document.getElementById('last-update').textContent = '▶ FEED UNREACHABLE — CHECK CONSOLE';
+    // Show all-clear placeholder so layout isn't broken
+    document.getElementById('all-clear').style.display = 'block';
+    document.getElementById('all-clear').querySelector('.all-clear-text').textContent = 'THE DEAD LINE IS CUT';
+    document.getElementById('all-clear').querySelector('.sub').textContent =
+      'COULD NOT REACH AWS HEALTH FEED :: TRY AGAIN OR CHECK CONSOLE';
+    console.error('[DEAD ZONE] RSS fetch failed:', err);
+  }
+}
+
+// Auto-refresh every 5 minutes
+loadFeed();
+setInterval(loadFeed, 5 * 60 * 1000);
+
+// ============================================================
+//  SECTION 3: WEB AUDIO CHIPTUNE ENGINE
+//  Power chord progression: E5 -> D5 -> C5 -> D5
+//  120 BPM, 8th-note rhythm, square wave + WaveShaperNode distortion
+// ============================================================
+let audioCtx    = null;
+let isPlaying   = false;
+let scheduleRef = null;
+let nextBeat    = 0;
+
+// Equal temperament frequencies
+const NOTES = {
+  'E5':  659.25,
+  'D5':  587.33,
+  'C5':  523.25,
+  'B4':  493.88,
+  'G4':  392.00,
+  'A4':  440.00,
+};
+
+// Power chord = root + perfect 5th (+7 semitones) + octave root (+12)
+function powerFreqs(rootFreq) {
+  return [rootFreq, rootFreq * Math.pow(2, 7/12), rootFreq * 2];
+}
+
+// E5 -> D5 -> C5 -> D5 (4 beats of 8th notes each)
+const PROGRESSION = [
+  ...Array(4).fill('E5'),
+  ...Array(4).fill('D5'),
+  ...Array(4).fill('C5'),
+  ...Array(4).fill('D5'),
+];
+
+const BPM         = 120;
+const BEAT_DUR    = 60 / BPM;        // 0.5s per beat
+const EIGHTH_DUR  = BEAT_DUR / 2;    // 0.25s per 8th note
+const LOOKAHEAD   = 0.1;             // seconds ahead to schedule
+const SCHED_INTER = 50;              // ms interval for scheduler
+
+let beatIdx = 0;
+
+function makeDistortionCurve(amount) {
+  // Simple tanh soft-clip distortion curve
+  const samples = 256;
+  const curve   = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = Math.tanh(amount * x);
+  }
+  return curve;
+}
+
+function scheduleNote(freq, startTime, duration) {
+  const osc     = audioCtx.createOscillator();
+  const gain    = audioCtx.createGain();
+  const shaper  = audioCtx.createWaveShaper();
+  const master  = audioCtx.createGain();
+
+  osc.type      = 'square';
+  osc.frequency.setValueAtTime(freq, startTime);
+
+  shaper.curve  = makeDistortionCurve(3.5);
+  shaper.oversample = '2x';
+
+  gain.gain.setValueAtTime(0.0, startTime);
+  gain.gain.linearRampToValueAtTime(0.3, startTime + 0.005);
+  gain.gain.setValueAtTime(0.3, startTime + duration - 0.03);
+  gain.gain.linearRampToValueAtTime(0.0, startTime + duration);
+
+  master.gain.value = 0.4;
+
+  osc.connect(gain);
+  gain.connect(shaper);
+  shaper.connect(master);
+  master.connect(audioCtx.destination);
+
+  osc.start(startTime);
+  osc.stop(startTime + duration);
+}
+
+function scheduleChord(noteKey, startTime) {
+  const root   = NOTES[noteKey];
+  const freqs  = powerFreqs(root);
+  const dur    = EIGHTH_DUR * 0.85; // slight staccato
+  freqs.forEach((f, i) => {
+    // slight volume taper on upper voices
+    const vol = i === 0 ? 1 : 0.5;
+    const osc     = audioCtx.createOscillator();
+    const gain    = audioCtx.createGain();
+    const shaper  = audioCtx.createWaveShaper();
+    const master  = audioCtx.createGain();
+
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(f, startTime);
+    shaper.curve = makeDistortionCurve(2.5 - i * 0.3);
+    shaper.oversample = '2x';
+
+    gain.gain.setValueAtTime(0.0, startTime);
+    gain.gain.linearRampToValueAtTime(0.28 * vol, startTime + 0.005);
+    gain.gain.setValueAtTime(0.28 * vol, startTime + dur - 0.03);
+    gain.gain.linearRampToValueAtTime(0.0, startTime + dur);
+
+    master.gain.value = 0.35;
+
+    osc.connect(gain);
+    gain.connect(shaper);
+    shaper.connect(master);
+    master.connect(audioCtx.destination);
+
+    osc.start(startTime);
+    osc.stop(startTime + dur + 0.05);
+  });
+}
+
+function scheduler() {
+  if (!isPlaying) return;
+  while (nextBeat < audioCtx.currentTime + LOOKAHEAD) {
+    const noteKey = PROGRESSION[beatIdx % PROGRESSION.length];
+    scheduleChord(noteKey, nextBeat);
+    nextBeat += EIGHTH_DUR;
+    beatIdx++;
+  }
+  scheduleRef = setTimeout(scheduler, SCHED_INTER);
+}
+
+function toggleMusic() {
+  const btn = document.getElementById('music-btn');
+  if (isPlaying) {
+    // Stop
+    isPlaying = false;
+    clearTimeout(scheduleRef);
+    if (audioCtx) audioCtx.suspend();
+    btn.textContent = '🎸 PLAY THE DIRGE';
+    btn.classList.remove('playing');
+  } else {
+    // Start
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    audioCtx.resume().then(() => {
+      isPlaying = true;
+      beatIdx   = 0;
+      nextBeat  = audioCtx.currentTime + 0.05;
+      btn.textContent = '🔇 SILENCE';
+      btn.classList.add('playing');
+      scheduler();
+    });
+  }
+}
+</script>
+</body>
+</html>

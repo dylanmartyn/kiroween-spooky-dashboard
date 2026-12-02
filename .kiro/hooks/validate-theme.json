@@ -1,0 +1,7 @@
+{
+  "name": "validate-theme",
+  "description": "Reminds contributors about DEAD ZONE pixel-art heavy metal theme rules on every file save.",
+  "trigger": "file-save",
+  "filePatterns": ["*.html", "*.css", "*.js"],
+  "message": "🔥 THEME GUARDIAN ACTIVATED 🔥\n\nRemember the DEAD ZONE aesthetic rules (see .kiro/steering/theme.md):\n\n✔ Colors: use only --bg, --blood, --blood-lt, --bone, --rust, --sick, --purple, --purple-lt\n✔ Font: Press Start 2P only — no other typefaces\n✔ No border-radius — hard pixel edges everywhere\n✔ No emoji as structural icons — use SVG pixel art\n✔ CRT scanline overlay must remain on body::before\n✔ Animations use steps() timing, not ease/cubic-bezier\n✔ No external JS libraries\n✔ No build step — must stay open-with-browser runnable\n\n☠ STAY METAL. STAY PIXELATED. ☠"
+}
