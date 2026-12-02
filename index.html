@@ -28,7 +28,7 @@
     background: var(--bg);
     color: var(--bone);
     font-family: var(--font);
-    font-size: 10px;
+    font-size: 13px;
     line-height: 1.6;
     overflow-x: hidden;
     image-rendering: pixelated;
@@ -75,7 +75,7 @@
     content: '☠';
     position: absolute;
     top: 4px;
-    font-size: 10px;
+    font-size: 13px;
     color: var(--blood-lt);
   }
   header::before { left: 4px; }
@@ -86,7 +86,7 @@
   .title-block { flex: 1; }
 
   .band-name {
-    font-size: 8px;
+    font-size: 12px;
     color: var(--rust);
     letter-spacing: 4px;
     text-transform: uppercase;
@@ -106,7 +106,7 @@
   }
 
   .subtitle {
-    font-size: 7px;
+    font-size: 11px;
     color: var(--bone);
     opacity: 0.7;
     letter-spacing: 2px;
@@ -127,7 +127,7 @@
     border: 1px solid var(--sick);
     padding: 8px 12px;
     margin-bottom: 24px;
-    font-size: 7px;
+    font-size: 11px;
     background: rgba(58,90,0,0.15);
     gap: 12px;
     flex-wrap: wrap;
@@ -142,7 +142,7 @@
     color: var(--bone);
     border: 1px solid var(--blood-lt);
     font-family: var(--font);
-    font-size: 7px;
+    font-size: 11px;
     padding: 8px 10px;
     cursor: pointer;
     image-rendering: pixelated;
@@ -187,7 +187,7 @@
     animation: flicker 3s step-end infinite;
   }
   .all-clear .sub {
-    font-size: 7px;
+    font-size: 11px;
     color: var(--bone);
     opacity: 0.6;
     margin-top: 12px;
@@ -208,7 +208,7 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 7px;
+    font-size: 11px;
     table-layout: fixed;
   }
 
@@ -222,7 +222,7 @@
     text-align: left;
     border: 1px solid var(--blood-lt);
     letter-spacing: 1px;
-    font-size: 7px;
+    font-size: 11px;
   }
 
   tbody tr {
@@ -247,7 +247,7 @@
     gap: 6px;
     padding: 4px 8px;
     border: 1px solid currentColor;
-    font-size: 6px;
+    font-size: 11px;
     white-space: nowrap;
   }
 
@@ -343,7 +343,7 @@
     margin-top: 32px;
     border-top: 1px solid var(--blood);
     padding-top: 12px;
-    font-size: 6px;
+    font-size: 11px;
     color: var(--bone);
     opacity: 0.4;
     text-align: center;
@@ -355,7 +355,7 @@
   .loading {
     text-align: center;
     padding: 40px;
-    font-size: 8px;
+    font-size: 12px;
     color: var(--rust);
     animation: flicker 1s step-end infinite;
   }
@@ -383,7 +383,7 @@
     padding-left: 10px;
   }
   .section-header h2 {
-    font-size: 9px;
+    font-size: 12px;
     color: var(--bone);
     letter-spacing: 2px;
   }
@@ -393,7 +393,7 @@
     display: flex;
     gap: 16px;
     flex-wrap: wrap;
-    font-size: 6px;
+    font-size: 11px;
     margin-bottom: 12px;
     padding: 8px 10px;
     border: 1px solid rgba(139,0,0,0.3);
@@ -583,33 +583,41 @@
 
 <script>
 // ============================================================
-//  SECTION 1: RSS FEED FETCH + PARSE
+//  SECTION 1: AWS HEALTH JSON FETCH + PARSE
 // ============================================================
-const RSS_URL = 'https://health.aws.amazon.com/health/status/rss';
-const PROXY   = 'https://api.allorigins.win/raw?url=';
+// Uses health.aws.amazon.com/public/currentevents — real incident data,
+// UTF-16 encoded JSON, no CORS proxy needed (endpoint sends CORS headers).
+const HEALTH_URL = 'https://health.aws.amazon.com/public/currentevents';
 
 async function fetchHealthRSS() {
-  const url = PROXY + encodeURIComponent(RSS_URL);
-  const resp = await fetch(url);
+  const resp = await fetch(HEALTH_URL);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const text = await resp.text();
-  return parseRSS(text);
-}
-
-function parseRSS(xml) {
-  const parser = new DOMParser();
-  const doc    = parser.parseFromString(xml, 'text/xml');
-  const items  = Array.from(doc.querySelectorAll('item'));
-  return items.map(item => ({
-    title:   item.querySelector('title')?.textContent   || 'Unknown Service',
-    desc:    item.querySelector('description')?.textContent || '',
-    link:    item.querySelector('link')?.textContent    || '#',
-    pubDate: item.querySelector('pubDate')?.textContent || '',
-    guid:    item.querySelector('guid')?.textContent    || '',
+  // Response is UTF-16; decode via ArrayBuffer
+  const buf    = await resp.arrayBuffer();
+  const text   = new TextDecoder('utf-16').decode(buf);
+  const events = JSON.parse(text);
+  // Normalise to the same shape the render code expects
+  return events.map(ev => ({
+    title:   (ev.service_name || ev.service || 'Unknown Service') +
+             (ev.region_name  ? ' — ' + ev.region_name : ''),
+    desc:    (ev.event_log && ev.event_log[0] && ev.event_log[0].summary) ||
+             ev.summary || '',
+    link:    'https://health.aws.amazon.com/health/status',
+    pubDate: ev.date ? new Date(parseInt(ev.date, 10) * 1000).toUTCString() : '',
+    guid:    ev.arn || '',
+    status:  ev.status,   // "1"=open, "2"=closed/resolved, "3"=ongoing
   }));
 }
 
 function classifyItem(item) {
+  // status field from JSON: "1"=open, "2"=resolved, "3"=ongoing
+  if (item.status === '1' || item.status === '3') {
+    const t = (item.title + ' ' + item.desc).toLowerCase();
+    if (/(outage|disruption|unavailable|down\b)/.test(t)) return 'dead';
+    return 'wounded';
+  }
+  if (item.status === '2') return 'alive'; // resolved
+  // fallback: text classification
   const t = (item.title + ' ' + item.desc).toLowerCase();
   if (/(outage|disruption|unavailable|down\b)/.test(t)) return 'dead';
   if (/(degrad|impair|elevated|issue|slow|latency|performance)/.test(t)) return 'wounded';
@@ -679,8 +687,8 @@ function renderIncidents(items) {
       <td><a href="${escHtml(item.link)}" style="color:var(--bone);text-decoration:none;word-break:break-word;"
              target="_blank" rel="noopener">${flameIcon}${escHtml(service)}</a></td>
       <td>${badgeMap[status]}</td>
-      <td style="font-size:6px;opacity:0.8;">${escHtml(item.desc.slice(0,120))}${item.desc.length > 120 ? '…' : ''}</td>
-      <td style="font-size:6px;">${escHtml(formatDate(item.pubDate))}</td>
+      <td style="font-size:11px;opacity:0.9;">${escHtml(item.desc.slice(0,120))}${item.desc.length > 120 ? '…' : ''}</td>
+      <td style="font-size:11px;">${escHtml(formatDate(item.pubDate))}</td>
     `;
     tbody.appendChild(tr);
   });
