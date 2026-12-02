@@ -1,0 +1,10 @@
+{
+  "name": "kiroween-spooky-dashboard",
+  "version": "1.0.0",
+  "description": "Kiroween 2026 — DEAD ZONE AWS health dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}

@@ -585,17 +585,15 @@
 // ============================================================
 //  SECTION 1: AWS HEALTH JSON FETCH + PARSE
 // ============================================================
-// Uses health.aws.amazon.com/public/currentevents — real incident data,
-// UTF-16 encoded JSON, no CORS proxy needed (endpoint sends CORS headers).
-const HEALTH_URL = 'https://health.aws.amazon.com/public/currentevents';
+// Calls the local proxy server (server.js) which fetches from AWS and
+// re-encodes as UTF-8 JSON. Run: node server.js, then open http://localhost:3001
+const HEALTH_URL = 'http://localhost:3001/health';
 
 async function fetchHealthRSS() {
   const resp = await fetch(HEALTH_URL);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  // Response is UTF-16; decode via ArrayBuffer
-  const buf    = await resp.arrayBuffer();
-  const text   = new TextDecoder('utf-16').decode(buf);
-  const events = JSON.parse(text);
+  // Proxy returns UTF-8 JSON — no ArrayBuffer dance needed
+  const events = await resp.json();
   // Normalise to the same shape the render code expects
   return events.map(ev => ({
     title:   (ev.service_name || ev.service || 'Unknown Service') +
